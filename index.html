@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>toopost · 个人总结与备忘合集</title>
+  <meta name="description" content="个人总结、配置记录与持续更新的知识备忘录">
+  <style>
+:root {
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --surface-subtle: #f4f4f2;
+  --text: #1c1917;
+  --text-muted: #57534e;
+  --text-faint: #78716c;
+  --border: #e7e5e4;
+  --accent: #0f766e;
+  --accent-soft: #f0fdfa;
+  --accent-border: #99f6e4;
+  --code-bg: #f3f2ef;
+  --shadow: 0 1px 2px rgba(28, 25, 23, 0.04), 0 6px 20px rgba(28, 25, 23, 0.03);
+}
+
+[data-theme="dark"] {
+  --bg: #111110;
+  --surface: #191918;
+  --surface-subtle: #222220;
+  --text: #f5f5f4;
+  --text-muted: #a8a29e;
+  --text-faint: #78716c;
+  --border: #2c2b29;
+  --accent: #2dd4bf;
+  --accent-soft: rgba(45, 212, 191, 0.1);
+  --accent-border: rgba(45, 212, 191, 0.28);
+  --code-bg: #262523;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+* { box-sizing: border-box; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  font-size: 16px;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.container {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 28px 20px 72px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 32px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+}
+.brand:hover { text-decoration: none; opacity: 0.85; }
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: inline-block;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hero { margin-bottom: 28px; }
+.hero h1 {
+  margin: 0 0 8px;
+  font-size: clamp(1.65rem, 4vw, 2.15rem);
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.hero p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.98rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.search-input {
+  flex: 1 1 220px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+}
+.search-input:focus { border-color: var(--accent); }
+
+.tag-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.tag:hover, .tag.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+.post-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.post-card {
+  display: block;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  color: inherit;
+  transition: transform 0.15s, border-color 0.15s;
+}
+.post-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  text-decoration: none;
+}
+
+.post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-faint);
+  margin-bottom: 6px;
+}
+
+.post-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.2rem;
+  line-height: 1.38;
+  color: var(--text);
+}
+
+.post-card p {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 0.94rem;
+  line-height: 1.65;
+}
+
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Article page */
+.article-header {
+  margin-bottom: 28px;
+}
+.article-header h1 {
+  margin: 10px 0 12px;
+  font-size: clamp(1.55rem, 4.2vw, 2.1rem);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+.article-summary {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+  font-size: 1rem;
+}
+
+.toc {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 18px;
+  margin-bottom: 28px;
+}
+.toc summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text);
+  list-style: none;
+}
+.toc summary::-webkit-details-marker { display: none; }
+.toc ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+.toc li { margin: 5px 0; }
+.toc li.toc-h3 { margin-left: 14px; font-size: 13.5px; color: var(--text-muted); }
+
+.prose {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 28px 28px 34px;
+  box-shadow: var(--shadow);
+}
+
+.prose h2 {
+  margin: 34px 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.32rem;
+  line-height: 1.35;
+}
+.prose h2:first-child { margin-top: 0; }
+.prose h3 {
+  margin: 24px 0 10px;
+  font-size: 1.08rem;
+  line-height: 1.4;
+}
+.prose p { margin: 0 0 14px; }
+.prose ul, .prose ol { margin: 0 0 16px; padding-left: 22px; }
+.prose li { margin: 6px 0; }
+.prose li > ul { margin-top: 6px; margin-bottom: 4px; }
+
+.prose blockquote {
+  margin: 18px 0;
+  padding: 14px 18px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 0 12px 12px 0;
+  color: var(--text);
+}
+.prose blockquote p:last-child { margin-bottom: 0; }
+
+.prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--code-bg);
+}
+.prose pre {
+  overflow-x: auto;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--code-bg);
+  margin: 16px 0;
+}
+.prose pre code { padding: 0; background: none; }
+
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 26px 0;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 18px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 600px;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.prose th, .prose td {
+  text-align: left;
+  vertical-align: top;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.prose thead th {
+  background: var(--surface-subtle);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.prose tbody tr:last-child td { border-bottom: 0; }
+
+.footer {
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+}
+
+@media (max-width: 640px) {
+  .container { padding: 18px 14px 56px; }
+  .prose { padding: 20px 16px 24px; border-radius: 14px; }
+  .post-card { padding: 16px 16px; }
+}
+</style>
+  
+<script>
+(function() {
+  const stored = localStorage.getItem('toopost-theme');
+  const preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const theme = stored || preferred;
+  document.documentElement.setAttribute('data-theme', theme);
+  window.toggleTheme = function() {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('toopost-theme', next);
+    const btn = document.getElementById('theme-btn');
+    if (btn) btn.textContent = next === 'dark' ? '☀️ 浅色' : '🌙 深色';
+  };
+  document.addEventListener('DOMContentLoaded', function() {
+    const btn = document.getElementById('theme-btn');
+    if (btn) btn.textContent = theme === 'dark' ? '☀️ 浅色' : '🌙 深色';
+  });
+})();
+</script>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <a class="brand" href="./">
+        <span class="brand-dot"></span>
+        <span>toopost</span>
+      </a>
+      <div class="topbar-actions">
+        
+        <a class="btn" href="https://github.com/toozhuang/toopost" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button id="theme-btn" class="btn" type="button" onclick="toggleTheme()">🌙 深色</button>
+      </div>
+    </header>
+    
+    <section class="hero">
+      <h1>toopost</h1>
+      <p>个人总结、配置记录与持续更新的知识备忘录（共 1 篇）</p>
+    </section>
+    <div class="controls">
+      <input id="search-input" class="search-input" type="search" placeholder="搜索标题、关键词或标签…" oninput="filterPosts()">
+    </div>
+    <div class="tag-bar">
+      <button type="button" class="tag active" data-tag="" onclick="selectTag(this)">全部</button>
+      <button type="button" class="tag" data-tag="数码" onclick="selectTag(this)">数码</button><button type="button" class="tag" data-tag="港陆生活" onclick="selectTag(this)">港陆生活</button><button type="button" class="tag" data-tag="效率" onclick="selectTag(this)">效率</button><button type="button" class="tag" data-tag="Apple" onclick="selectTag(this)">Apple</button><button type="button" class="tag" data-tag="小米" onclick="selectTag(this)">小米</button><button type="button" class="tag" data-tag="OPPO" onclick="selectTag(this)">OPPO</button>
+    </div>
+    <main id="post-list" class="post-list">
+      
+      <a class="post-card" href="./p/2026-12-26-hk-mainland-device-setup.html" data-tags="数码|港陆生活|效率|Apple|小米|OPPO" data-search="港陆双栖 6 台数码设备最大化配置方案 针对 90% 香港 + 10% 内地生活场景，把 iphone 17 air、小米 17 pro、ipad pro、oppo pad mini 与两台 iphone 14 pro 彻底角色切割、跨生态打通的实战方案。 数码 港陆生活 效率 apple 小米 oppo">
+        <div class="post-meta">
+          <span>2026-12-26</span>
+          <span>·</span>
+          <span>约 4 分钟</span>
+        </div>
+        <h2>港陆双栖 6 台数码设备最大化配置方案</h2>
+        <p>针对 90% 香港 + 10% 内地生活场景，把 iPhone 17 Air、小米 17 Pro、iPad Pro、OPPO Pad Mini 与两台 iPhone 14 Pro 彻底角色切割、跨生态打通的实战方案。</p>
+        <div class="card-tags"><span class="tag">数码</span><span class="tag">港陆生活</span><span class="tag">效率</span><span class="tag">Apple</span><span class="tag">小米</span><span class="tag">OPPO</span></div>
+      </a>
+    </main>
+    <div id="empty-state" class="empty-state" style="display:none;">没有找到匹配的 Post</div>
+    <script>
+      let activeTag = '';
+      function selectTag(el) {
+        activeTag = el.getAttribute('data-tag') || '';
+        document.querySelectorAll('.tag-bar .tag').forEach(b => b.classList.toggle('active', b === el));
+        filterPosts();
+      }
+      function filterPosts() {
+        const q = (document.getElementById('search-input').value || '').trim().toLowerCase();
+        const cards = document.querySelectorAll('.post-card');
+        let visible = 0;
+        cards.forEach(card => {
+          const tags = (card.getAttribute('data-tags') || '').split('|').filter(Boolean);
+          const text = card.getAttribute('data-search') || '';
+          const matchTag = !activeTag || tags.includes(activeTag);
+          const matchQuery = !q || text.includes(q);
+          const show = matchTag && matchQuery;
+          card.style.display = show ? 'block' : 'none';
+          if (show) visible++;
+        });
+        document.getElementById('empty-state').style.display = visible === 0 ? 'block' : 'none';
+      }
+    </script>
+  
+    <footer class="footer">
+      <span>toopost · 跨终端个人备忘与总结</span>
+      <a href="https://github.com/toozhuang/toopost" target="_blank" rel="noopener noreferrer">toozhuang/toopost</a>
+    </footer>
+  </div>
+</body>
+</html>

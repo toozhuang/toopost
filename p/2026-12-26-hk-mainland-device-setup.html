@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>港陆双栖 6 台数码设备最大化配置方案 · toopost</title>
+  <meta name="description" content="针对 90% 香港 + 10% 内地生活场景，把 iPhone 17 Air、小米 17 Pro、iPad Pro、OPPO Pad Mini 与两台 iPhone 14 Pro 彻底角色切割、跨生态打通的实战方案。">
+  <style>
+:root {
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --surface-subtle: #f4f4f2;
+  --text: #1c1917;
+  --text-muted: #57534e;
+  --text-faint: #78716c;
+  --border: #e7e5e4;
+  --accent: #0f766e;
+  --accent-soft: #f0fdfa;
+  --accent-border: #99f6e4;
+  --code-bg: #f3f2ef;
+  --shadow: 0 1px 2px rgba(28, 25, 23, 0.04), 0 6px 20px rgba(28, 25, 23, 0.03);
+}
+
+[data-theme="dark"] {
+  --bg: #111110;
+  --surface: #191918;
+  --surface-subtle: #222220;
+  --text: #f5f5f4;
+  --text-muted: #a8a29e;
+  --text-faint: #78716c;
+  --border: #2c2b29;
+  --accent: #2dd4bf;
+  --accent-soft: rgba(45, 212, 191, 0.1);
+  --accent-border: rgba(45, 212, 191, 0.28);
+  --code-bg: #262523;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+* { box-sizing: border-box; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  font-size: 16px;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.container {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 28px 20px 72px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 32px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+}
+.brand:hover { text-decoration: none; opacity: 0.85; }
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: inline-block;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hero { margin-bottom: 28px; }
+.hero h1 {
+  margin: 0 0 8px;
+  font-size: clamp(1.65rem, 4vw, 2.15rem);
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+.hero p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.98rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.search-input {
+  flex: 1 1 220px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+}
+.search-input:focus { border-color: var(--accent); }
+
+.tag-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.tag:hover, .tag.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+.post-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.post-card {
+  display: block;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  color: inherit;
+  transition: transform 0.15s, border-color 0.15s;
+}
+.post-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  text-decoration: none;
+}
+
+.post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-faint);
+  margin-bottom: 6px;
+}
+
+.post-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.2rem;
+  line-height: 1.38;
+  color: var(--text);
+}
+
+.post-card p {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 0.94rem;
+  line-height: 1.65;
+}
+
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Article page */
+.article-header {
+  margin-bottom: 28px;
+}
+.article-header h1 {
+  margin: 10px 0 12px;
+  font-size: clamp(1.55rem, 4.2vw, 2.1rem);
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+.article-summary {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+  font-size: 1rem;
+}
+
+.toc {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 18px;
+  margin-bottom: 28px;
+}
+.toc summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text);
+  list-style: none;
+}
+.toc summary::-webkit-details-marker { display: none; }
+.toc ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+.toc li { margin: 5px 0; }
+.toc li.toc-h3 { margin-left: 14px; font-size: 13.5px; color: var(--text-muted); }
+
+.prose {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 28px 28px 34px;
+  box-shadow: var(--shadow);
+}
+
+.prose h2 {
+  margin: 34px 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.32rem;
+  line-height: 1.35;
+}
+.prose h2:first-child { margin-top: 0; }
+.prose h3 {
+  margin: 24px 0 10px;
+  font-size: 1.08rem;
+  line-height: 1.4;
+}
+.prose p { margin: 0 0 14px; }
+.prose ul, .prose ol { margin: 0 0 16px; padding-left: 22px; }
+.prose li { margin: 6px 0; }
+.prose li > ul { margin-top: 6px; margin-bottom: 4px; }
+
+.prose blockquote {
+  margin: 18px 0;
+  padding: 14px 18px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 0 12px 12px 0;
+  color: var(--text);
+}
+.prose blockquote p:last-child { margin-bottom: 0; }
+
+.prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--code-bg);
+}
+.prose pre {
+  overflow-x: auto;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--code-bg);
+  margin: 16px 0;
+}
+.prose pre code { padding: 0; background: none; }
+
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 26px 0;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 18px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 600px;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.prose th, .prose td {
+  text-align: left;
+  vertical-align: top;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.prose thead th {
+  background: var(--surface-subtle);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.prose tbody tr:last-child td { border-bottom: 0; }
+
+.footer {
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+}
+
+@media (max-width: 640px) {
+  .container { padding: 18px 14px 56px; }
+  .prose { padding: 20px 16px 24px; border-radius: 14px; }
+  .post-card { padding: 16px 16px; }
+}
+</style>
+  
+<script>
+(function() {
+  const stored = localStorage.getItem('toopost-theme');
+  const preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const theme = stored || preferred;
+  document.documentElement.setAttribute('data-theme', theme);
+  window.toggleTheme = function() {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('toopost-theme', next);
+    const btn = document.getElementById('theme-btn');
+    if (btn) btn.textContent = next === 'dark' ? '☀️ 浅色' : '🌙 深色';
+  };
+  document.addEventListener('DOMContentLoaded', function() {
+    const btn = document.getElementById('theme-btn');
+    if (btn) btn.textContent = theme === 'dark' ? '☀️ 浅色' : '🌙 深色';
+  });
+})();
+</script>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <a class="brand" href="../">
+        <span class="brand-dot"></span>
+        <span>toopost</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="btn" href="../">← 全部 Post</a>
+        <a class="btn" href="https://github.com/toozhuang/toopost/blob/master/posts/2026-12-26-hk-mainland-device-setup.md" target="_blank" rel="noopener noreferrer">Markdown 源码</a>
+        <button id="theme-btn" class="btn" type="button" onclick="toggleTheme()">🌙 深色</button>
+      </div>
+    </header>
+    
+      <div class="article-header">
+        <div class="post-meta">
+          <span>发布于 2026-12-26</span>
+          <span>·</span>
+          <span>约 4 分钟阅读</span>
+        </div>
+        <h1>港陆双栖 6 台数码设备最大化配置方案</h1>
+        <p class="article-summary">针对 90% 香港 + 10% 内地生活场景，把 iPhone 17 Air、小米 17 Pro、iPad Pro、OPPO Pad Mini 与两台 iPhone 14 Pro 彻底角色切割、跨生态打通的实战方案。</p>
+        <div class="card-tags"><span class="tag">数码</span><span class="tag">港陆生活</span><span class="tag">效率</span><span class="tag">Apple</span><span class="tag">小米</span><span class="tag">OPPO</span></div>
+      </div>
+      <details class="toc" open>
+            <summary>目录导航（点击折叠）</summary>
+            <ul>
+              <li class="toc-h2"><a href="#背景与设备清单">背景与设备清单</a></li>
+<li class="toc-h2"><a href="#一-6-台设备最终分工总表">一、 6 台设备最终分工总表</a></li>
+<li class="toc-h2"><a href="#二-为什么暂不把小米-17-pro-换成更大影像旗舰">二、 为什么暂不把小米 17 Pro 换成更大影像旗舰？</a></li>
+<li class="toc-h2"><a href="#三-一次配置永久顺滑的-4-步落地清单">三、 一次配置、永久顺滑的 4 步落地清单</a></li>
+<li class="toc-h3"><a href="#1-sim-卡与接码最简布局">1. SIM 卡与接码最简布局</a></li>
+<li class="toc-h3"><a href="#2-账号与生态彻底隔离">2. 账号与生态彻底隔离</a></li>
+<li class="toc-h3"><a href="#3-打通小米拍照-苹果发图-修图闭环">3. 打通“小米拍照 → 苹果发图 / 修图”闭环</a></li>
+<li class="toc-h3"><a href="#4-极简出行组合与桌面充电">4. 极简出行组合与桌面充电</a></li>
+<li class="toc-h2"><a href="#更新记录">更新记录</a></li>
+            </ul>
+          </details>
+      <article class="prose">
+        <h2 id="背景与设备清单">背景与设备清单</h2>
+<ul><li><strong>生活节奏</strong>：90% 在香港，10% 在内地</li><li><strong>现有设备（共 6 台）</strong>：<ul><li>手机：<code>iPhone 17 Air</code>、<code>小米 17 Pro</code>、<code>iPhone 14 Pro × 2</code></li><li>平板：<code>iPad Pro</code>、<code>OPPO Pad Mini</code></li></ul></li><li><strong>当前使用基础</strong>：香港日常以 <code>iPhone 17 Air</code> 为主力机；回内地切换 <code>小米 17 Pro</code> 为主力机，同时全天候以 <code>小米 17 Pro</code> 作为拍照主力（弥补 17 Air 单摄与电池短板），暂不增购新机。</li></ul>
+<blockquote><p><strong>核心心法：苹果守香港/国际生态，安卓守内地/开放娱乐，老旗舰固定工位化（并精简冗余）。</strong></p><p>设备多的时候，最大化价值的关键不是“每台都带出门”，而是彻底消除功能打架、反复切换账号与充电内耗。</p></blockquote>
+<hr>
+<h2 id="一-6-台设备最终分工总表">一、 6 台设备最终分工总表</h2>
+<div class="table-wrap"><table><thead><tr><th>设备</th><th>核心定位</th><th>主战场与核心任务</th><th>关键原则</th></tr></thead><tbody><tr><td><strong>iPhone 17 Air</strong></td><td><strong>90% 香港生活主力</strong></td><td>港号 eSIM、Apple Pay 八达通、港银 / PayMe / FPS、WhatsApp / IG、轻薄通勤</td><td><strong>扬长避短</strong>：只管社交支付与极致轻薄手感，不重度拍照、不开热点、不打游戏</td></tr><tr><td><strong>小米 17 Pro</strong></td><td><strong>全天候相机 + 10% 内地主力</strong></td><td>在港拍大片（徕卡 5X 长焦 + 妙享背屏自拍）兼移动热点；回内地主用微信 / 高德 / 美团 / 滴滴 / 小米钱包全国交通卡</td><td>插内地实体 SIM 卡；兼任唯一随身相机与 6300mAh 电量后盾</td></tr><tr><td><strong>iPad Pro</strong></td><td><strong>香港书桌生产力 &amp; 修图暗房</strong></td><td>书桌办公、手写笔记、看 PDF / 报告、接手小米 17 Pro 原图做 Lightroom / 剪映精修</td><td><strong>90% 留香港书桌</strong>，跨境出行不背它减负</td></tr><tr><td><strong>OPPO Pad Mini</strong></td><td><strong>跨境通勤 + 居家躺平娱乐机</strong></td><td>西九龙高铁 / 回内地 10% 行程随身伴侣、香港沙发 / 床头刷剧看漫画、高帧率手游</td><td>发挥 8.8 英寸 279g 轻巧与安卓自由度，装齐港陆所有影音阅读 App</td></tr><tr><td><strong>iPhone 14 Pro（1号机）</strong></td><td><strong>香港居家安全中枢 &amp; 短信网关</strong></td><td>常驻插电放香港家里：港银 / 2FA / Apple ID 防灾备份、StandBy 桌面时钟、电脑高清外接摄像头</td><td>利用实体 SIM 卡槽，插保号卡 / 副卡开原生「短信转发」秒推到 17 Air</td></tr><tr><td><strong>iPhone 14 Pro（2号机）</strong></td><td><strong>优先出掉回血</strong>（或专职耐造机）</td><td><strong>最建议香港二手变现</strong>；若保留则放内地固定住处，或在港行山 / 运动 / 雨天当不怕摔的户外机</td><td>唯一高度重叠的设备，变现反哺配件体验提升最大</td></tr></tbody></table></div>
+<hr>
+<h2 id="二-为什么暂不把小米-17-pro-换成更大影像旗舰">二、 为什么暂不把小米 17 Pro 换成更大影像旗舰？</h2>
+<ol><li><strong>双持重量决定使用率</strong>：在港日常已经揣着一台 <code>iPhone 17 Air</code>，小尺寸的 <code>小米 17 Pro</code> 塞进另一个口袋仍然愿意带出门；而 230g+ 且头重脚轻的 Ultra 机型很容易因为太沉被留在家里吃灰——<strong>带不出门的顶级相机等于零</strong>。</li><li><strong>现有画质已足够覆盖主力场景</strong>：徕卡影调 + 5X 浮动潜望长焦 + 妙享背屏后置自拍已经很能打，真正想再提一档质感，把原图导进 <code>iPad Pro</code> 用 Lightroom 轻调即可，零新增成本。</li><li><strong>留好未来升级思路</strong>：如果将来确实有强需求想升级，且想顺便把“苹果 + 小米 + OPPO”三生态精简成“苹果 + OPPO”双生态，可以用“出售多余 14 Pro + 置换小米 17 Pro”的闲置资金池去换 OPPO 旗舰，与手头 <code>OPPO Pad Mini</code> 原生互联。</li></ol>
+<hr>
+<h2 id="三-一次配置永久顺滑的-4-步落地清单">三、 一次配置、永久顺滑的 4 步落地清单</h2>
+<h3 id="1-sim-卡与接码最简布局">1. SIM 卡与接码最简布局</h3>
+<ul><li><strong>iPhone 17 Air</strong>：香港主号 eSIM（配大湾区漫游流量包，回内地不断联 WhatsApp 与港银通知）。</li><li><strong>小米 17 Pro</strong>：内地主力实体 SIM 卡（开通港澳台漫游免费收短信）。</li><li><strong>iPhone 14 Pro（1号机）</strong>：若还有第三张实体副卡 / 内地保号卡，插进这台常驻香港家里的机器，连 Wi-Fi 并开启 <strong>「设置 → 信息 → 短信转发」</strong>，验证码即可随时秒弹到 <code>iPhone 17 Air</code> 与 <code>iPad Pro</code>。</li></ul>
+<h3 id="2-账号与生态彻底隔离">2. 账号与生态彻底隔离</h3>
+<ul><li><strong>苹果全家桶</strong>（17 Air / iPad Pro / 14 Pro）：死守港服或美服 Apple ID，不再为了内地 App 频繁切区。</li><li><strong>安卓双机</strong>（小米 17 Pro / OPPO Pad Mini）：全权接管内地生活服务、应用双开、通话录音、全功能 NFC 与自由装包的影音漫画生态。</li><li><strong>跨平台核心数据</strong>：笔记与待办统一用跨平台工具（如 Notion / Obsidian / 飞书 / 滴答清单），密码统一用 Bitwarden 或 1Password，换设备零阻力。</li></ul>
+<h3 id="3-打通小米拍照-苹果发图-修图闭环">3. 打通“小米拍照 → 苹果发图 / 修图”闭环</h3>
+<ul><li><strong>即时无损传图</strong>：<ul><li>在 <code>iPhone 17 Air</code> 和 <code>iPad Pro</code> 上安装 <strong>「小米互联服务」</strong>，实现类似 AirDrop 的原图直传；</li><li>全部 6 台设备统一安装 <strong>LocalSend</strong>，同一 Wi-Fi 下苹果、小米、OPPO 互传原图、大视频和 PDF 不压缩。</li></ul></li><li><strong>云端相册自动汇总</strong>：<ul><li>在 <code>小米 17 Pro</code> 系统设置中开启自带的 <strong>Google 基础服务</strong> 并安装 <strong>Google Photos</strong>。在香港 90% 时间直连极快，拍完自动后台云备份；以后在任何一台设备上打开 Google Photos 都能直接翻看，消除“照片散落两台手机”的割裂感。</li></ul></li></ul>
+<h3 id="4-极简出行组合与桌面充电">4. 极简出行组合与桌面充电</h3>
+<ul><li><strong>香港日常轻装</strong>：只带 <code>iPhone 17 Air</code>；有逛街 / 行山 / 探店拍照计划，带 <code>iPhone 17 Air + 小米 17 Pro</code>。</li><li><strong>香港居家动线</strong>：书桌固定 <code>iPad Pro</code> + 磁吸底座上的 <code>iPhone 14 Pro（1号机）</code>；沙发 / 床头随手拿 <code>OPPO Pad Mini</code>。</li><li><strong>回内地（10% 行程）</strong>：标准三件套 <code>小米 17 Pro</code>（主力）+ <code>iPhone 17 Air</code>（香港消息）+ <code>OPPO Pad Mini</code>（高铁娱乐）。</li><li><strong>低成本周边升级</strong>（可用出掉第二台 14 Pro 的回血款覆盖）：<ul><li>书桌配一个 <strong>100W+ 多口桌面氮化镓充电站</strong>，让桌面设备常年满电；</li><li>给常驻的 <code>iPhone 14 Pro</code> 配一个 <strong>MagSafe 立式支架</strong>（StandBy 待机时钟 + 电脑摄像头）；</li><li>给 <code>iPhone 17 Air</code> 备一块 <strong>超薄 5000mAh 磁吸充电宝</strong>，弥补单独带它出门时的续航短板。</li></ul></li></ul>
+<hr>
+<h2 id="更新记录">更新记录</h2>
+<ul><li><strong>2026-12-26</strong>：初版定稿，确立港陆 90/10 双栖 6 设备分工与跨生态工作流，暂不换机。</li></ul>
+      </article>
+    
+    <footer class="footer">
+      <span>toopost · 跨终端个人备忘与总结</span>
+      <a href="https://github.com/toozhuang/toopost" target="_blank" rel="noopener noreferrer">toozhuang/toopost</a>
+    </footer>
+  </div>
+</body>
+</html>
