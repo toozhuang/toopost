@@ -9,7 +9,7 @@
 
 | 日期 | 标题 | 标签 | 网页版 |
 | :--- | :--- | :--- | :--- |
-| 2026-12-26 | [港陆双栖 6 台数码设备最大化配置方案](./posts/2026-12-26-hk-mainland-device-setup.md) | 数码 / 港陆生活 / 效率 / Apple / 小米 / OPPO | [在线阅读](https://toozhuang.github.io/toopost/p/2026-12-26-hk-mainland-device-setup.html) |
+| 2026-12-26 | [港陆双栖数码设备终极配置方案（v2.0 封版）](./posts/2026-12-26-hk-mainland-device-setup.md) | 数码 / 港陆生活 / 隐形双持 / 效率 / Apple / 小米 / OPPO | [在线阅读](https://toozhuang.github.io/toopost/p/2026-12-26-hk-mainland-device-setup.html) |
 
 ## 如何新增或更新 Post
 
