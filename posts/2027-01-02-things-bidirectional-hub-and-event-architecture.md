@@ -1,12 +1,59 @@
 ---
-title: Things 双向行动底座与独立 Worker 架构设计：MCP、游标同步与事件出口
+title: Things 双向行动底座与独立 Worker（toomail）终版架构设计
 date: 2027-01-02
 updated: 2027-01-02
-tags: 架构设计, Things, MCP, 事件驱动, 离线同步, Outbox, 个人系统
-summary: 从「把 Things 打造成 Gmail / Outlook / 日历 / AI 的统一行动底座」出发，系统梳理六边形内核、瘦核心厚边缘分工、双游标增量同步（server_seq vs event_seq）、行级 LWW 与子表合并机制、事务性 Event Outbox 出口，以及独立 Mail Worker 双库协作与 7 大工程避坑指南。
+tags: 架构设计, Things, toomail, MCP, 事件驱动, 离线同步, Outbox, 个人系统
+summary: 顶部附 1 分钟极简速览版，正文完整沉淀 Things 双向行动底座与独立邮件服务 toomail 的终版设计：瘦核心厚边缘分工、双游标增量同步（server_seq vs event_seq）、行级 LWW 与子表合并、externalKey 人类优先合并、Event Outbox、极简甜点版 v1 范围裁剪、新回复感知浮出机制与 7 大工程防线。
 ---
 
-> **核心结论一句话**：邮箱是「沟通工具 + 档案库」，Things 是「行动控制台」。整个系统的终极形态是 **瘦核心、厚边缘（Thin Core, Thick Edges）**——Things 本体只守住纯净的任务模型、多端数据一致性与标准的「进（MCP）+ 出（Event Outbox）」契约；Gmail、Outlook、日历、AI 筛信判回复等垂直且易变的业务逻辑，全部拆进独立 Worker 与各自的私有数据库里。
+## 最终版 · 简版总览（1 分钟速读）
+
+> **一句话定位**：邮箱是「沟通工具 + 档案库」，Things 是「行动控制台」，`toomail` 是独立运行的「邮件搬运与提炼服务」。整个系统坚持 **瘦核心、厚边缘（Thin Core, Thick Edges）**——80% 的邮件业务留在 `toomail`，Things 只做纯净、通用的任务与事件底座。
+
+### 1. 两仓极简分工（甜点区定稿）
+
+* **`things-android`（纯净通用底座 · 零 email/gmail 硬编码）**
+  * `tasks.external_key`：外部来源唯一防重键 + 人类优先合并（二次更新绝不覆盖用户改过的标题、项目、排期与原文笔记）；
+  * `ext_json` 两个通用胶囊：`sourceLabel` + `deepLink`（一键跳回原处）与 `● 新回复` / `externalUpdateLabel`（展开看一眼即消），配合 `surfaceOnUpdate` 唤醒策略（**原未完成任务浮回「今天」、原已完成被唤醒回「收件箱」**）；
+  * `event_outbox` 拉模式游标出口：`GET /api/events?after=&prefix=`，只吐权威状态变更、自带 `actor` 防回声、按 Token `eventPrefix` 做隐私隔离。
+* **`toomail`（独立仓库 · 80% 邮件业务全在这里）**
+  * 技术栈与 Things 服务端同源：**Node.js 22+ TypeScript + 内置 SQLite WAL**；
+  * 常驻香港 24 小时 Mac mini，零公网域名要求（纯 Pull 轮询）；
+  * v1 只需 2 张迷你核心表：`handled_threads`（线程映射防重 + 灰区/跳过记录）与 `cursors`（Gmail 与 Things 双书签），先接 Gmail（16 位应用专用密码 IMAPS，永不过期），底层预留 `MailProvider` 抽象给未来 Outlook。
+
+### 2. AI 的黄金「度」
+
+* **AI 只当「过滤网 + 压缩机」**：负责筛选是不是行动邮件，并把长邮件压缩成 `动词标题 + 2 句摘要 + 可选子清单 + 可选建议日期`。
+* **绝不让 AI 当「微操管家」**：不替人猜回信是否算办结、不自动勾掉任务、不自动拆多单、不代发或删邮件（严格只读解析，彻底防范 Prompt Injection）。
+
+### 3. 甜点版 5 步闭环（唯一拍板点在 Things）
+
+1. **扫信入站**：`toomail` 定时扫 Gmail（默认 30 分钟可配）→ 规则过滤广告 → 明确行动邮件提炼进 Things 收件箱（**死守 1 封线程 = 1 条任务**，多件事放 Checklist 子任务）。
+2. **极轻防漏网**：拿不准的灰区邮件（账单、行程、抄送）只存 `toomail` 私有库，**零污染 Things**；每天晚间 21:00 若有灰区，最多往 Things 推 **1 条**「今日邮件防漏核对」汇总任务（无灰区不打扰），辅以极简网页查近 48h 跳过记录与黑白名单。
+3. **直达处理**：要看附件或回信时，点任务上的来源胶囊直达手机 Gmail 原线程。
+4. **回 Things 1 秒拍板（唯一主控台）**：办完打勾 → Things 同事务写 `event_outbox` → `toomail` 给 Gmail **标已读 + 打 `Things/Done` 标签**（不动 `INBOX` 位置）；手滑取消完成 → 自动摘掉标签；没完就留着或自行滑到 3 天后（**改不改日期均不影响主流程**）。
+5. **新回复必感知**：对方在同一邮件线程发来新回复 → 复用同一 `externalKey` 无损追加 1 句摘要 + 亮 `● 新回复` 胶囊 + 自动浮回「今天」（若原已完成则重新打开回「收件箱」，同时摘掉 `Things/Done`）。
+
+### 4. v1 明确保留 vs 果断砍掉（防过度设计清单）
+
+| 决策 | 范围项 | 理由 |
+| :--- | :--- | :--- |
+| v1 保留 | `externalKey` + 人类优先合并 + 1 线程 1 任务 | 20% 复杂度拿走 85% 核心体验，绝不刷屏或覆盖人工整理 |
+| v1 保留 | 通用 `sourceLabel/deepLink` + `● 新回复` 浮出胶囊 | 解决“排在远处/已完成任务来了新回复感知不到”的真实痛点，未来 GitHub/快递全复用 |
+| v1 保留 | `event_outbox` 拉模式游标出口（`actor` + `eventPrefix`） | 零公网门槛、宕机重启不丢单、严格守住隐私边界 |
+| v1 保留 | 晚间最多 1 条防漏汇总 + 极简 48h 跳过网页 | 零侵入 Things UI 治好漏信焦虑 |
+| v1 保留 | Things 勾完成 -> Gmail 标已读 + `Things/Done`（取消回滚） | 稳妥不丢信、双向状态镜子清晰对齐 |
+| 果断砍掉 | 1 封邮件自动拆 N 条独立任务 + All-Done 聚合门 | 边缘场景复杂度极高，v1 放 Checklist 或手动花 3 秒另建更稳 |
+| 果断砍掉 | AI 扫己方回信自动判办结 / `externalHint` 猜状态 | 概率模型误判成本高，统一由用户在 Things 1 秒拍板 |
+| 果断砍掉 | `Things/Active` 中间态双标签 | 只留一个 `Things/Done` 镜子标签最清爽 |
+| 果断砍掉 | Webhook 实时推送与 SSRF 全套校验 | 轮询对邮件完全够用，省掉公网域名与安全攻击面 |
+| 果断砍掉 | 专用「等待回复（Waiting For）」系统级状态 | 原生排期 + `等回复` 标签零成本够用，新回复自动浮出已覆盖唤醒 |
+
+### 5. 三步落地路线
+
+1. **`things-android` 轻底座升级**：合入 `v2.12.1` → 先出通用胶囊卡片 UI Demo → 落地 `external_key` + `surfaceOnUpdate` + `event_outbox` + 胶囊渲染；
+2. **独立建仓 `toomail`**：复用 Node.js 22+ TS + SQLite WAL，连真实 `gmail:` Token 与应用专用密码跑通 5 步闭环；
+3. **常驻香港 24 小时 Mac mini**：双服务部署落户，后续按 `MailProvider` 插件扩展 Outlook。
 
 ---
 
@@ -24,14 +71,14 @@ summary: 从「把 Things 打造成 Gmail / Outlook / 日历 / AI 的统一行�
 ```text
   [外部世界: Gmail / Outlook / 日历 / GitHub / IM]
                     ^         |
-                    |         v   (OAuth / IMAP / AI 分诊 / 429 重试)
+                    |         v   (IMAPS / OAuth / AI 分诊 / 429 重试)
         +-----------------------------------+
-        |  独立 Worker (如 Mail Worker)     |
-        |  私有 DB: 映射 / 雷达 / 游标 / 重试 |
+        |  独立 Worker (如 toomail)         |
+        |  私有 DB: 映射 / 防漏 / 游标 / 重试 |
         +-----+-----------------------^-----+
               |                       |
    入口 Port  | POST /mcp             | GET /api/events?after=&prefix=
- (externalKey | upsert_todo           | 出口 Port (Event Feed + 可选 Webhook)
+ (externalKey | upsert_todo           | 出口 Port (Event Feed 拉模式)
   + deepLink) v                       |
         +-----------------------------------+
         |      Things 核心底座 (server/)     |
@@ -55,13 +102,13 @@ summary: 从「把 Things 打造成 Gmail / Outlook / 日历 / AI 的统一行�
 
 这套架构与 Local-First（本地优先）哲学高度一致：
 
-* **边缘端（手机客户端 / 独立 Worker）** 包揽 85% 的富业务与易变逻辑——手机端负责离线秒写、拖拽交互、闹钟提醒与背屏渲染；独立 Worker 负责扫描外部源、AI 判断、灰区缓存、黑白名单和接口限流重试。
+* **边缘端（手机客户端 / 独立 Worker）** 包揽 85% 的富业务与易变逻辑——手机端负责离线秒写、拖拽交互、闹钟提醒与背屏渲染；独立 Worker 负责扫描外部源、AI 判断、灰区防漏、黑白名单和接口限流重试。
 * **Things 服务端** 绝不能退化成「谁塞什么 JSON 就原样存什么」的哑巴存储器，必须亲自守住以下 4 类核心职责：
 
 ### 1. 安全、权限与账本（绝不能信任端侧）
 
 * 账号认证、AI 额度扣费、工作区隔离（`workspace_id`）；
-* Token 权限边界（如 `inbox-write` 不能直接改项目，外部 Worker Token 绑定 `eventPrefix`，只能拉取自己前缀的事件，看不到任何私人任务）。
+* Token 权限边界（如 `inbox-write` 不能直接改项目，外部 Worker Token 绑定 `eventPrefix`，只能拉取和写入自己前缀的数据，看不到任何私人任务）。
 
 ### 2. 全局唯一裁判（只有中心服务端看得见全场）
 
@@ -69,12 +116,12 @@ summary: 从「把 Things 打造成 Gmail / Outlook / 日历 / AI 的统一行�
 
 * **多端冲突裁决（LWW）**：高铁上手机离线改了 V2（10:02），电脑改了 V3（10:05），手机 10:10 连网晚到——服务端比对 `updatedAt`（`10:05 > 10:02`），退回旧的 V2（`skippedStale: 1`），保住最新的 V3。
 * **银行大厅唯一叫号机（单调发号）**：如果手机、电脑、Worker 各自编号，两边同时打出 `#101`，游标书签就会撞车失效。所有写入必须经过服务端唯一叫号机，排出严格递增的 `#101 -> #102 -> #103`。
-* **外部唯一身份证防重（`external_key`）**：网络抖动超时重试 3 次，如果由端侧随机生成任务 ID 会刷出 3 条重复任务；服务端在 `external_key` 上立唯一约束，第 1 次新建，第 2、3 次自动转为原地更新（UPSERT）。
+* **外部唯一身份证防重（`external_key`）**：网络抖动超时重试 3 次，如果由端侧随机生成任务 ID 会刷出 3 条重复任务；服务端在 `external_key` 上立唯一约束，第 1 次新建，第 2、3 次自动转为原地合并更新（UPSERT）。
 * **本地同事务原子双写（Outbox）**：客户端跨网络发两次请求（先改任务、再记事件），进电梯断网就会永久丢失通知；只有中心服务器能把 `UPDATE tasks` 与 `INSERT event_outbox` 锁进同一个本地数据库事务，同生共死。
 
 ### 3. 领域核心铁律（1 道机场安检门守住 100 个入口）
 
-不要指望接入的 100 个外部工具（Claude、邮件 Worker、n8n、快捷指令）都「自觉」遵守规则，而是把铁律锁在服务端入口：
+不要指望接入的 100 个外部工具（Claude、`toomail`、n8n、快捷指令）都「自觉」遵守规则，而是把铁律锁在服务端入口：
 
 * 典型案例：受限 `inbox-write` Token 调用 `create_todo` 时，即使传入远期日期（如 `2027-06-01`），服务端也强制落入 `INBOX`，同时把 `suggestedWhen` 保留在 `extJson` 里，由用户在收件箱一键拍板接受或调整，绝不悄悄埋进远期计划；
 * 而已授权的 `assistant` Scope 则可按规则直排。
@@ -143,7 +190,78 @@ summary: 从「把 Things 打造成 Gmail / Outlook / 日历 / AI 的统一行�
 
 ---
 
-## 四、事件出口（Event Outbox）从零设计：6 步逻辑链
+## 四、`externalKey` 深度设计：防重、命名与「人类优先合并」
+
+### 1. 一列扛起 3 份活
+
+在 `tasks` 表中增加可空列 `external_key`（手机手动创建的私人任务为 `NULL`），同时承担 3 项职责：
+
+* **入站防重与同线程合并（Idempotent Upsert）**：同一封邮件超时重发 3 次、或同一线程来回 8 封信，始终命中同一条任务，绝不刷屏；
+* **出站认亲名牌**：写入 `event_outbox` 时原样带上 `external_key`，Worker 一眼定位对应自己私有库里的哪条记录；
+* **隐私与越权闸门**：Worker 的 Token 绑定允许前缀（如 `gmail:`），写数据时只准操作该前缀，读事件时只准拉取该前缀，`external_key IS NULL` 的私人任务彻底隐身。
+
+### 2. 所有权与三段式命名规范
+
+外部稳定 ID **完全由各自的 Worker 维护**；Things 底座只把它当作**不透明字符串（Opaque String）**，不解析其中业务含义。推荐三段式命名：
+
+```text
+<渠道前缀>:<对象类型>:<外部稳定自然键>
+
+示例：
+- Gmail 单账号:  gmail:thread:18f3a9c2      (X-GM-THRID 跨文件夹/跨回复永不变)
+- Gmail 多账号:  gmail:work:thread:99ab12   (同以 gmail: 开头，同一前缀 Token 统管)
+- 未来 Outlook:  outlook:conv:AAQkAG...     (会话 conversationId)
+- 未来日历/PR:   gcal:event:primary:abc123  /  gh:pr:toozhuang/things-android#20
+```
+
+> **铁律**：绝不能用邮件标题（回复会变 `Re:` / `Fwd:`）或 IMAP 临时 UID（移动文件夹会变）拼装 `externalKey`。
+
+### 3. 人类优先合并原则（Human-First Merge）
+
+最容易忽视的灾难场景：早上 9 点 `toomail` 创建任务 `回复陈总：确认续约材料`；10 点你手动把它改成 `周五找陈总拍板续约`、拖进「Q1 重点」项目、排到明天、写下笔记；12 点陈总在同一线程补发了新附件。
+
+**如果 `upsert_todo` 无脑整行覆盖，你 10 点的人工整理将瞬间蒸发。** 因此必须执行严格的区分策略：
+
+| 命中情况 | 允许修改的字段 | 绝不覆盖的字段 |
+| :--- | :--- | :--- |
+| 首次命中（库中无记录） | 全量写入（标题、摘要笔记、子任务、进收件箱 + `suggestedWhen`、`sourceLabel`、`deepLink`） | — |
+| 再次命中（库中已存在） | `appendNote`（末尾追加最新摘要）、`appendChecklist`（只补不存在的新项）、刷新 `deepLink`、`hasExternalUpdate` 与 `externalUpdateLabel` | 现有 `title`、`projectId`、`areaId`、`scheduleType`（除非触发 `surfaceOnUpdate`）、`scheduledDate` 及已有 `notes` 原文 |
+
+### 4. 部分唯一索引与软删除边界
+
+Things 使用软删除（`deleted_at IS NOT NULL`），因此唯一索引只约束活跃未删除任务：
+
+```sql
+CREATE UNIQUE INDEX idx_tasks_ws_extkey
+  ON tasks(workspace_id, external_key)
+  WHERE external_key IS NOT NULL AND deleted_at IS NULL;
+```
+
+* **已完成 + 新回复**：若请求显式带 `surfaceOnUpdate: true`，重新打开回到「收件箱」并亮 `● 新回复`（同步触发 `todo.reopened`，`toomail` 自动摘掉 `Things/Done`）；
+* **用户主动删掉的任务**：默认尊重用户“不想管这封信”，不反复诈尸重建。
+
+### 5. `● 新回复` 胶囊与 `surfaceOnUpdate` 感知浮出策略
+
+只往 `notes` 末尾悄悄追加一行字，打开 Things 根本感知不到；如果任务还藏在「3 天后 / 随时 / 已完成」里，更会直接漏看。
+
+这个需求虽然由 email 场景催生，但被抽象成**由外部按需开关的通用底座动作**（`surfaceOnUpdate: boolean` + `externalUpdateLabel: string`）：
+
+* **视觉感知**：折叠卡片亮出一个克制的蓝色小胶囊（`toomail` 传 `"新回复"` -> `● 新回复`；未来 GitHub 可传 `"新评论"`；快递可传 `"已派送"`），用户展开看一眼或点确认即自动消除。
+* **位置感知（当 `surfaceOnUpdate: true` 时）**：
+  * 原任务已在「收件箱 / 今天」-> 位置不动，直接亮胶囊；
+  * 原任务藏在「未来计划 / 随时」-> **自动浮回「今天」** 并亮胶囊；
+  * 原任务已「已完成（日志簿）」-> **重新打开回到「收件箱」** 并亮胶囊；
+  * 若某后台脚本只想静默补备注不想打扰 -> 传 `surfaceOnUpdate: false` 即可。
+
+### 6. 架构权衡备忘：为什么 v1 死守「1 对 1」，暂缓「1 封拆 N 单」？
+
+讨论中曾完整推演过「1 封邮件交代两件跨日期/跨项目的事 -> 拆成 N 条独立任务」的方案（需要永久槽位 ID `item:a1 / b2`、将已有锚点喂回 AI 防串台、防 AI 拆单漂移、`mail_threads` + `mail_task_items` 一对多父子表、All-Done 聚合门区分「完成+删除」与「全删除」、以及 `Things/Active` + `Things/Done` 双标签）。
+
+**最终决定在 v1 果断砍掉它**，原因非常朴素：90% 以上邮件天然是 **1 封线程 = 1 条任务 + 多条 Checklist 子任务**；为剩下 <10% 的跨项目邮件引入整套 AI 槽位对齐与聚合状态机，维护负担会暴涨数倍。真遇到时花 3 秒在 Things 里另建一条，性价比高得多。上述 1-to-N 方案仅作为未来若出现强痛点时的演进备忘（且未来升级也只需改 `toomail`，Things 底座无需改动）。
+
+---
+
+## 五、事件出口（Event Outbox）从零设计：6 步逻辑链
 
 出发点只有一句话：**把 Things 做成所有外部提醒终端的统一行动底座**。
 
@@ -166,7 +284,7 @@ summary: 从「把 Things 打造成 Gmail / Outlook / 日历 / AI 的统一行�
 | `external_key` | `gmail:thread:18f3a9c2` | ① 标识外部对象；② 按前缀（如 `gmail:`）做隐私授权过滤 |
 | `task_id` | `t_89ab` | 关联 Things 内部任务 ID |
 | `type` | `todo.completed` | 翻译后的标准动作：`created` / `updated` / `completed` / `reopened` / `scheduled` / `deleted` |
-| `actor` | `user` / `mcp:mail-worker` | 触发来源（由服务端从 Token 注入），消费端据此防乒乓死循环 |
+| `actor` | `user` / `mcp:toomail` | 触发来源（由服务端从 Token 注入），消费端据此防乒乓死循环 |
 | `occurred_at` + `payload_json` | 时间戳 + 附加变更 | 如新排期日期、变化字段 diff 摘要，零具体渠道专属字段 |
 
 ### 第 4 步：唯一生产端（原子事务 + Diff 翻译）
@@ -182,12 +300,7 @@ BEGIN IMMEDIATE;
 COMMIT;
 ```
 
-### 第 5 步：消费端（Pull 做地基 + Webhook 做可选加速器）
-
-| 模式 | 机制 | 优势 | 适用位置 |
-| :--- | :--- | :--- | :--- |
-| 拉模式（Pull，地基） | `GET /api/events?after=1041&prefix=gmail:` | 无需公网 IP / HTTPS（完美适配香港 Mac mini 内网）；断网重启从旧游标追平零丢失；实现极轻 | 必做主通道 |
-| 推模式（Webhook，可选） | 挂在同一张 `event_outbox` 上主动 `POST` | 1 秒内即时响应；失败仍可回退 Pull 兜底 | 有公网回调需求时再开 |
+### 第 5 步：消费端（v1 纯 Pull 拉模式）
 
 ```json
 // GET /api/events?after=1042&prefix=gmail: 响应示意
@@ -206,78 +319,69 @@ COMMIT;
 }
 ```
 
+* **Pull 做地基**：外部 Worker 无需公网 IP / HTTPS（完美适配香港 Mac mini 内网），断网重启从旧游标追平零丢失，每 1 分钟轮询一次对邮件场景完全无感；
+* **Webhook 留作可选演进**：v1 不做，以后若真需要秒级实时推送，挂在同一张 `event_outbox` 上即可，失败仍回退 Pull 兜底。
+
 ### 第 6 步：生命周期与窗口清理
 
-`event_outbox` 是中转站而非永久档案馆。服务端保留滚动窗口（如最近 30 天或 10,000 条），并在响应中透出 `oldestAvailableEventSeq`；若某 Worker 停机过久持过期游标来拉，服务端明确返回 `HTTP 410 Gone (cursor_expired)`，而非静默返回空数组，驱动 Worker 执行全量对账并重置游标。
+`event_outbox` 是中转站而非永久档案馆。服务端保留滚动窗口（如最近 30 天或 10,000 条），并在响应中透出 `oldestAvailableEventSeq`；若某 Worker 停机过久持过期游标来拉，服务端明确返回 `HTTP 410 Gone (cursor_expired)`，驱动 Worker 执行全量对账并重置游标。
 
 ---
 
-## 五、实战案例：Gmail + 独立 Mail Worker + Things 全链路与双库维护
-
-将上述底座落到一个真实大需求上：**Gmail 整合**（先聚焦 Gmail，底层预留 `MailProvider` 抽象以便日后接入 Outlook）。
+## 六、实战蓝图：Gmail + 独立 `toomail` Worker 全链路与双库维护
 
 ### 1. 上游事件源 + Worker 私有 DB 数据流
 
-`event_outbox` 充当所有下游 Worker 的上游数据源（Source Stream）。Mail Worker 是一个独立项目（可独立接入 AI 模型做筛信与回复语义判断），并且**必须维护自己的私有数据库**：
+`event_outbox` 是所有下游 Worker 的上游数据源（Source Stream）；`toomail` 作为独立项目，自己维护私有 SQLite 数据库并驱动全部邮件专属业务：
 
 ```text
   [Gmail 邮箱]
-       ^  |   (1) 定期扫信 (默认 30 分钟可配) / (5) 异步标已读与打标签
+       ^  |   (1) 每 30 分钟扫信 / (5) 异步标已读与打 Things/Done
        |  v
   +----------------------------------------------------------+
-  |  Mail Worker 私有 DB                                      |
-  |  * mail_accounts      (加密凭证 / 扫描周期)                |
-  |  * mail_bindings      (threadId <-> externalKey / 等回复) |
-  |  * mail_triage_radar  (灰区邮件雷达 + 黑白名单规则)         |
-  |  * worker_cursors     (gmail_uid_cursor + things_cursor) |
-  |  * pending_action/DLQ (待回写 Gmail 队列 / 429 重试)       |
+  |  toomail 私有 SQLite DB                                   |
+  |  * handled_threads  (threadId <-> externalKey / 灰区/跳过)|
+  |  * cursors          (gmail_uid_cursor + things_cursor)   |
+  |  * rules / queue    (黑白名单 / 429 异步重试队列 / DLQ)    |
   +----------+--------------------------------^--------------+
              | POST /mcp upsert_todo          | GET /api/events?after=&prefix=gmail:
              v                                |
   +----------------------------------------------------------+
   |  Things 底座 DB                                           |
-  |  * tasks (external_key + ext_json: sourceLabel/deepLink) |
+  |  * tasks (external_key + ext_json: source/deepLink/新回复)|
   |  * event_outbox (event_seq, type, actor, external_key)   |
   |  * sync_meta / accounts / mcp_tokens (eventPrefix=gmail:)|
   +----------------------------------------------------------+
 ```
 
-### 2. 双库职责对照表（黄金分割线：换个渠道就不通用的，全归 Worker DB）
+### 2. 双库职责对照表（黄金分割线：换个渠道就不通用的，全归 `toomail`）
 
-| 关注点 / 数据 | 维护归属 | 所在表 / 位置 | 说明 |
+| 关注点 / 数据 | 维护归属 | 所在位置 | 说明 |
 | :--- | :--- | :--- | :--- |
 | 任务本体 / 子任务 / 排期 / 标签 | Things DB | `tasks` / `checklist_items` | 多端离线优先同步的核心资产 |
-| 外部来源名牌、直达链接、状态建议 | Things DB | `external_key` + `ext_json` | 通用字段，手机渲染胶囊与一键确认条 |
+| 外部来源名牌、直达链接、更新提示 | Things DB | `external_key` + `ext_json` | 通用能力，手机零硬编码渲染胶囊 |
 | 对外状态变更公告栏与 `actor` | Things DB | `event_outbox` | 同事务原子落库，所有 Worker 总源头 |
 | 账号、额度、Token 与前缀权限 | Things DB | `accounts` / `mcp_tokens` | 确保 `gmail:` Worker 看不见私人任务 |
-| Gmail 凭证与扫描频率 | Worker DB | `mail_accounts` | 敏感且渠道专属，绝不进 Things 核心库 |
-| `threadId` 映射与等回复倒计时 | Worker DB | `mail_bindings` | 跟踪同一线程的来回与当前处理阶段 |
-| 灰区「邮件雷达」与发件人黑白名单 | Worker DB | `mail_triage_radar` / `rules` | 拿不准的账单/通知挡在 Things 之外 |
-| 双游标（扫信进度 & 消费进度） | Worker DB | `worker_cursors` | 各自独立持久化，重启零丢失 |
-| 待回写 Gmail 队列、429 重试与 DLQ | Worker DB | `pending_gmail_action` / `dlq` | 解耦慢外部 API 与 Things 事件拉取 |
+| Gmail 凭证与扫描频率 | `toomail` DB | 配置 / 加密凭证 | 敏感且渠道专属，绝不进 Things 核心库 |
+| `threadId` 映射、灰区记录与黑白名单 | `toomail` DB | `handled_threads` / `rules` | 拿不准的账单/通知挡在 Things 之外 |
+| 双游标（扫信进度 & 消费进度） | `toomail` DB | `cursors` | 各自独立持久化，重启零丢失 |
+| 待回写 Gmail 动作、429 重试与 DLQ | `toomail` DB | `pending_action` / `dlq` | 解耦慢外部 API 与 Things 事件拉取 |
 
-### 3. 核心交互与工程决策
+### 3. 核心工程决策备忘
 
-* **三档 AI 分诊 + 灰区雷达隔离**：
-  * **明确行动**（需回复、缴费、签字、确认会议）：AI 重写简洁动词标题、提取 2~3 句摘要与子任务清单，携带 `externalKey`（同线程更新不刷屏）、`sourceLabel`、`deepLink`（一键唤起手机 Gmail 原线程）与 `suggestedWhen`，通过 MCP 推进 Things 收件箱。
-  * **灰区备忘**（信用卡月结单、机票行程、纯抄送 FYI）：**仅写入 Worker 私有 `mail_triage_radar` 表**，Things 数据库和手机端保持零污染；支持用户一键捞进 Things，并顺手维护发件人必收 / 必忽略规则。
-  * **广告 / 退订 / 验证码**：先由轻量规则直接过滤掉大部分，节省 AI 额度。
-* **邮箱回复后，Things 算完成吗？**
-  * 现实里「回复了 ≠ 事情办完了」，存在 3 种截然不同的语义：① 真办结（"好的已确认"）；② 球踢给对方（"资料已发，等周五回传" -> 应转「等对方回复」）；③ 过渡回复（"收到，下午核对" -> 仍需继续办）。
-  * **分工极其干净**：只有 Mail Worker 看得到邮件全文、能用 AI 做判断；它通过 MCP 命中同一 `externalKey`，在 `ext_json` 中写入通用的 **`externalHint`**（建议文案 + 建议动作 `COMPLETE` / `WAITING`）。
-  * **默认稳妥模式（B，推荐）**：不擅自勾掉任务，卡片上亮出温柔提示条（`你已于 14:20 回复`），一键选择 **勾掉完成 / 转等回复 / 忽略继续办**；同时在 Worker 设置中预留可选 **全自动模式（A）**（高置信度办结时直接推进 `COMPLETED`，带 `actor = mcp:mail-worker`）。
-  * 因为 `externalHint` 是通用抽象，未来 GitHub Worker（`PR 已合并 · 点此完成`）与快递 Worker（`包裹已签收 · 点此完成`）都能直接复用同一套卡片 UI。
+* **极轻防漏网**：不往 Things App 里塞复杂的审批界面。灰区邮件留在 `toomail` 私有库；每天晚间 21:00 若有灰区，只往 Things 推 **1 条**「今日邮件防漏核对」汇总任务（发件人 + 一句话摘要 + 原邮件链接），没灰区连这条都不发；同时 `toomail` 提供一个极简本地/内网网页，供随时查看近 48h 跳过记录与维护黑白名单。
 * **双向稳妥写回 + 429 异步解耦**：
-  * Things 勾掉完成时，默认采用稳妥派：**Gmail 标记已读 + 打 `Things/Done` 标签**（不动 `INBOX` 位置，避免邮件仿佛"消失"）；手滑取消完成触发 `todo.reopened` 时，自动摘掉 `Things/Done` 标签。
-  * Worker 消费事件分两步走：**Step A** 先把自己私有 DB 的 `pending_gmail_action` 置为 `MARK_DONE`（或 `REMOVE_DONE`）并立即推进 `things_event_cursor`；**Step B** 由 Worker 自己的业务循环异步调用 Gmail API，遇到 **429 限流** 时安全留在私有 DB 里退避重试，**绝不卡死 Things 的事件游标**。
-* **Gmail 接入方式选型备忘**：
-  * **应用专用密码（IMAPS + Gmail 专属扩展 `X-GM-THRID` / `X-GM-LABELS`）**：永不过期、零公网回调要求、完美支持香港 24 小时 Mac mini 无缝迁移与半小时（可配置）定时轮询；
-  * **对比 Google OAuth API**：未通过高成本 CASA 审计的个人应用在 Testing 模式下每 7 天强制过期，需要每周重新授权。
-* **安全红线**：AI 扫描邮件正文严格限制在「只读解析 + 输出结构化 JSON」，**绝不赋予 AI 自动发邮件或永久删除邮件的权限**，从根源上防御邮件内容里的 Prompt Injection。
+  * **唯一拍板点在 Things**：在 Gmail 回信后，Things 绝不擅自自动完成；办结后在 Things 打勾，才触发回写 Gmail；
+  * 默认稳妥派：**标已读 + 打 `Things/Done` 标签**（不动 `INBOX` 位置，避免邮件仿佛“消失”）；手滑取消完成触发 `todo.reopened` 时自动摘掉标签；
+  * 消费分两步：**Step A** 先把自己私有 DB 的 `pending_action` 置为 `MARK_DONE` / `REMOVE_DONE` 并立即推进 `things_event_cursor`；**Step B** 由业务循环异步调用 Gmail，遇 **429 限流** 留在本地退避重试，**绝不卡死 Things 游标**。
+* **Gmail 接入方式选型**：
+  * **应用专用密码（IMAPS + `X-GM-THRID` / `X-GM-LABELS`）**：永不过期、零公网回调域名、完美契合香港 24 小时 Mac mini 与半小时可配置轮询；
+  * **避开 Google OAuth Testing 坑**：个人未过昂贵 CASA 审计的应用每 7 天强制过期重登。
+* **安全红线**：AI 扫信严格限制为「只读解析 + 输出结构化 JSON」，**绝不赋予 AI 自动发信或永久删信权限**，从根源防范邮件 Prompt Injection。
 
 ---
 
-## 六、生产落地 7 大实战大坑与防线清单
+## 七、生产落地 7 大实战大坑与防线清单
 
 | # | 实战大坑 | 故障怎么发生 | 根治防线 |
 | :--- | :--- | :--- | :--- |
@@ -287,24 +391,24 @@ COMMIT;
 | 4 | 并发序号空洞（Visibility Gap） | 事务 A 拿 `#1042` 未提交，事务 B 拿 `#1043` 先提交；消费者拉到 `#1043` 推进游标后永久漏读 `#1042` | SQLite（Mac mini）使用 `BEGIN IMMEDIATE` 单写事务串行拿号；Firestore（Cloud Run）单事务内批量递增 `nextSeq`，忌循环逐条开事务 |
 | 5 | 离线飞行爆发与抖动（Offline Burst） | 手机离线 3 小时连做「完成 -> 取消 -> 完成」+ 25 条批量勾选，落地瞬间洪峰砸爆 Gmail 429 | 区分操作时间与服务端入库顺序，Worker 拉回一批后按 `external_key` 折叠为最终态，并对外部 API 限速排队 |
 | 6 | 游标过期与长期状态漂移 | 清理历史事件后，休眠两周的 Worker 带旧游标来拉若静默返回 `[]` 将无声丢单 | 滚动保留窗口（30 天 / 10,000 条）+ 超窗返回 `410 Gone` + 每日低频全量对账（Reconciliation）兜底自愈 |
-| 7 | 隐私越权与 Webhook SSRF | 无前缀限制 Token 暴露私人待办；开放 Webhook 若无校验可被填成 `127.0.0.1` 或 `169.254.169.254` | Token 强绑 `eventPrefix` 最小权限（且生产响应不泄露被过滤条数）；Webhook 强制 HTTPS、HMAC-SHA256 签名、拦截内网/云元数据 IP 与短超时熔断 |
+| 7 | 隐私越权与（未来）Webhook SSRF | 无前缀限制 Token 暴露私人待办；未来如开放 Webhook 且无校验可被填成 `127.0.0.1` 或 `169.254.169.254` | Token 强绑 `eventPrefix` 最小权限（且生产响应不泄露被过滤条数）；未来若开 Webhook 须强制 HTTPS、HMAC-SHA256 签名、拦截内网/云元数据 IP 与短超时熔断 |
 
 ---
 
-## 七、落回 `things-android` 代码库的演进蓝图
+## 八、代码库落地与分阶段实施清单
 
-当前的 `things-android` 已经具备极好的地基，从「单向 MCP + 离线同步」升级到完整的「双向行动底座」，增量改动非常克制：
+### 1. `things-android` 底座轻量增量（共 5 处）
 
-| 模块 / 文件 | 现状（已具备） | 升级增量（待实施） |
+| 模块 / 文件 | 现状（已具备） | 本次升级增量 |
 | :--- | :--- | :--- |
 | `server/src/types.ts` | 已有 `ActivityEventRecord`（含 `actor`）、`serverSeq`、`extJson`、`SyncTokenRecord` | 增加 `eventSeq`、`externalKey` 及 Token 的 `eventPrefix` 作用域字段 |
-| `server/src/storage.ts` & `sqliteStore.ts` / `firestoreStore.ts` | 已有双驱动抽象、`pushChanges`（LWW + `sync_meta`）、`listEvents(limit)`（目前仅在整批推送后记一条 `'synced'` 日志） | 写入覆盖前读 `oldRow` 做逐行 Diff，同事务写入细粒度领域事件到 `event_outbox`；新增 `listEventsAfter(afterSeq, prefix, limit)` 与 `410 Gone` 窗口判断；补充 `external_key` 唯一索引 |
-| `server/src/mcpHandler.ts` | 已有 `create_todo` 与 `inbox-write` 收件箱安检门（保留 `suggestedWhen`） | 支持 `externalKey` / `sourceLabel` / `deepLink` / `externalHint` 幂等 `upsert_todo` 及可选 `list_events` 工具 |
+| `server/src/storage.ts` & `sqliteStore.ts` / `firestoreStore.ts` | 已有双驱动抽象、`pushChanges`（LWW + `sync_meta`）、`listEvents(limit)`（目前仅在整批推送后记一条 `'synced'` 日志） | 写入覆盖前读 `oldRow` 做逐行 Diff，同事务写领域事件到 `event_outbox`；新增 `listEventsAfter(afterSeq, prefix, limit)` 与 `410 Gone` 窗口判断；补充 `(workspace_id, external_key)` 部分唯一索引 |
+| `server/src/mcpHandler.ts` | 已有 `create_todo` 与 `inbox-write` 收件箱安检门（保留 `suggestedWhen`） | 升级 `upsert_todo` 支持 `externalKey` + Human-First 合并 + `appendNote` / `appendChecklist` + `surfaceOnUpdate` + `sourceLabel` / `deepLink` / `externalUpdateLabel`（及可选 `list_events` 工具） |
 | `server/src/httpRouter.ts` | 已有 `/api/sync/*`、`/api/me/mcp-tokens` 与鉴权中间件 | 新增 `GET /api/events?after=&prefix=`（按 Token `eventPrefix` 强过滤，仅返回授权事件与游标） |
-| Android（`ExpandableTaskCard.kt` & `McpInboxMeta.kt`） | 已支持解析 `extJson` 并渲染收件箱 `MCP` 胶囊与「接受排期」操作条 | 零 Room 表结构迁移，直接复用 `extJson` 渲染 `sourceLabel` + `deepLink` 直达胶囊与 `externalHint` 一键确认条（完成 / 等回复 / 忽略） |
+| Android（`ExpandableTaskCard.kt` & `McpInboxMeta.kt`） | 已支持解析 `extJson` 并渲染收件箱 `MCP` 胶囊与「接受排期」操作条 | 零 Room 表结构迁移，直接复用 `extJson` 渲染通用 `↗ sourceLabel` 直达胶囊与 `● externalUpdateLabel` 展开即消提示胶囊 |
 
-### 后续演进顺序建议
+### 2. 分阶段实施路线
 
-1. **Things 本体升级双向底座**：先合入 `v2.12.1`，按上表完成 `externalKey` + `event_outbox` + 通用卡片交互（先出 UI Demo 确认再写代码）；
-2. **独立孵化 Mail Worker**：单独建仓，先跑通 Gmail（应用专用密码 IMAPS + 私有 SQLite + AI 三档分诊 + 灰区雷达 + 双向写回 + 429 队列），后续再按 `MailProvider` 插件接入 Outlook；
-3. **部署落户香港 24 小时 Mac mini**：将 Things 服务端（切 SQLite WAL 驱动）与 Mail Worker 一并稳定运行在常驻 Mac mini 上，并保持每日对账与自动备份。
+1. **阶段 1（Things 底座）**：先合入 `things-android` `v2.12.1` → 出通用胶囊卡片 UI 交互 Demo 确认 → 落地上述 5 处改动并签发真实 `gmail:` 前缀 Token；
+2. **阶段 2（独立孵化 `toomail`）**：单独建仓，Node.js 22+ TS + 内置 SQLite WAL，接 Gmail 应用专用密码 IMAPS + AI 过滤压缩 + 晚间 1 条防漏汇总 + 48h 极简网页 + 事件消费回写 `Things/Done` 与 429 重试；
+3. **阶段 3（常驻香港 24h Mac mini）**：Things 服务端（切 SQLite WAL）与 `toomail` 一并部署落户香港 Mac mini，开启每日轻量对账与自动备份，后续按 `MailProvider` 插件扩展 Outlook。
