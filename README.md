@@ -9,7 +9,7 @@
 
 | 日期 | 标题 | 标签 | 网页版 |
 | :--- | :--- | :--- | :--- |
-| 2027-01-02 | [Things 双向行动底座与独立 Worker 架构设计：MCP、游标同步与事件出口](./posts/2027-01-02-things-bidirectional-hub-and-event-architecture.md) | 架构设计 / Things / MCP / 事件驱动 / 离线同步 / Outbox / 个人系统 | [在线阅读](https://toozhuang.github.io/toopost/p/2027-01-02-things-bidirectional-hub-and-event-architecture.html) |
+| 2027-01-02 | [Things 双向行动底座与独立 Worker（toomail）终版架构设计](./posts/2027-01-02-things-bidirectional-hub-and-event-architecture.md) | 架构设计 / Things / toomail / MCP / 事件驱动 / 离线同步 / Outbox / 个人系统 | [在线阅读](https://toozhuang.github.io/toopost/p/2027-01-02-things-bidirectional-hub-and-event-architecture.html) |
 | 2027-01-01 | [AI 时代，传统 CRUD 程序员的架构师进阶实战笔记](./posts/2027-01-01-crud-to-architect-in-ai-era.md) | 架构设计 / 后端工程 / AI 时代 / 职业成长 / 系统设计 | [在线阅读](https://toozhuang.github.io/toopost/p/2027-01-01-crud-to-architect-in-ai-era.html) |
 | 2026-12-26 | [港陆双栖数码设备终极配置方案（v2.0 封版）](./posts/2026-12-26-hk-mainland-device-setup.md) | 数码 / 港陆生活 / 隐形双持 / 效率 / Apple / 小米 / OPPO | [在线阅读](https://toozhuang.github.io/toopost/p/2026-12-26-hk-mainland-device-setup.html) |
 
